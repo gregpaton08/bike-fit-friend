@@ -398,6 +398,9 @@
 				DEVELOPMENT_TEAM = 4UDF68884M;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "BikeFit connects to your power meter, cadence sensor, and heart rate strap to record effort data alongside video.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "BikeFit uses the camera to detect your body position while you pedal and measure joint angles.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "BikeFit can save annotated session videos to your photo library.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -430,6 +433,9 @@
 				DEVELOPMENT_TEAM = 4UDF68884M;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "BikeFit connects to your power meter, cadence sensor, and heart rate strap to record effort data alongside video.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "BikeFit uses the camera to detect your body position while you pedal and measure joint angles.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "BikeFit can save annotated session videos to your photo library.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

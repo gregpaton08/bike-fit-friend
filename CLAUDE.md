@@ -4,7 +4,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-This repository currently contains only a design document (`plan.md`) — there is no Xcode project, source code, or build system yet. Before writing code, read `plan.md` in full; it is the authoritative design and implementation plan and should be kept in sync with whatever is actually built (update it as decisions change, don't let it drift into fiction).
+The app is implemented (all six plan phases are code-complete; on-device validation is still pending — see `plan.md` §7). `plan.md` remains the authoritative design document and should be kept in sync with whatever is actually built (update it as decisions change, don't let it drift into fiction).
+
+Layout: an Xcode project (`Bike Fit Friend.xcodeproj`, Xcode 16+ file-system-synchronized groups — new files in the source folders are picked up automatically, no pbxproj editing needed). App sources live in `Bike Fit Friend/` grouped by module (`Core/`, `Analysis/`, `Capture/`, `Setup/`, `Sensors/`, `Storage/`, `Playback/`, `Export/`, `Views/`); unit tests in `Bike Fit FriendTests/`. The Swift module name is `Bike_Fit_Friend`.
+
+Build settings to be aware of: Swift 6.2 toolchain in Swift-5 language mode with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` — everything is implicitly `@MainActor` unless marked `nonisolated`. All pure-logic types (analysis, codecs, capture pipeline) are explicitly `nonisolated`; keep that convention.
+
+Build / test from the CLI:
+
+```sh
+xcodebuild -project "Bike Fit Friend.xcodeproj" -scheme "Bike Fit Friend" \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' build
+xcodebuild -project "Bike Fit Friend.xcodeproj" -scheme "Bike Fit Friend" \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -only-testing:"Bike Fit FriendTests" test
+```
 
 ## What this project is
 
@@ -26,8 +39,9 @@ BikeFit is a planned iOS 17+ app (Swift/SwiftUI) that turns an iPhone on a tripo
 ## Build/test notes
 
 - Requires a physical iPhone for any Vision pose work — the simulator's pose detection is not meaningful for testing.
-- Testing strategy (once code exists): Swift Testing (`@Test`/`#expect`) for golden-file tests on `AngleEngine` and `StrokeAnalyzer` driven by recorded landmark fixtures, so angle/stroke-detection math can be verified without a live camera. XCTest/XCUITest remain for UI automation (setup assistant, recording flow) since Swift Testing doesn't cover UI testing.
-- No package manager / dependency list yet since there are no third-party dependencies by design (§8).
+- Testing: Swift Testing (`@Test`/`#expect`) in `Bike Fit FriendTests/` covers the analysis core (`Geo`, `OneEuroFilter`, `StrokeAnalyzer`, `LiveStrokeCounter`, `CircleFit`, `SidecarCodec`, `SessionAnalyzer`, `RecommendationEngine`, `ComparisonEngine`). The golden-file rig is `SyntheticRider` in `SessionAnalyzerTests.swift`: a deterministic side-view rider with two-link-IK leg kinematics, so every reported angle has a computable ground truth. XCTest/XCUITest remain for UI automation.
+- **Angle math runs in pixel space, never on raw normalized coordinates.** Vision's normalized coords are anisotropic (x/width vs. y/height) and skew any angle not near 0°/180°. Convert with `FrameLandmarks.scaled(x:y:)` / `LandmarkSeries.pixelSpace(width:height:)` before calling `AngleEngine`.
+- No package manager / dependency list since there are no third-party dependencies by design (§8).
 
 ## Implementation sequencing
 

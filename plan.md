@@ -50,7 +50,7 @@ These are the measurements the app computes and the target ranges used for recom
 | Hip angle (closed, at TDC) | Shoulder–hip–knee angle at top of stroke | ~45–55° (position dependent) | Too closed: reach/drop too aggressive, impinges breathing/power |
 | Torso angle | Shoulder–hip line vs. horizontal | ~40–45° endurance; 30–40° aggressive | Steep: too upright; shallow without flexibility: strain |
 | Elbow angle | Shoulder–elbow–wrist | ~150–160° (slight bend) | Locked (~180°): reach too long; very bent: reach too short |
-| Ankle angle range | Shank–foot angle through stroke | Individual; consistency matters | Excessive toe-down/heel-drop can flag saddle height |
+| ~~Ankle angle range~~ | ~~Shank–foot angle through stroke~~ | — | **Dropped in implementation:** Vision's 19-landmark body pose has no foot/toe landmark, so a shank–foot angle cannot be computed (same limitation already noted for cleat analysis in §10) |
 | KOPS setback | Knee landmark horizontal offset from pedal spindle at 3 o'clock crank | Knee over/near spindle | Reference measurement; contested as a rule, expected by users |
 
 ### 2.2 Front view metrics
@@ -223,6 +223,8 @@ angle = atan2(cross(v1, v2), dot(v1, v2))   // signed, degrees
 
 Torso and pelvis-line angles are computed against the true horizontal (valid because the level enforced camera roll ≈ 0).
 
+**Implementation note:** all angle math runs on pixel coordinates, never on Vision's raw normalized coordinates — those are anisotropic (x/width vs. y/height) and skew any angle not near 0°/180° (a 42° torso reads ~58° on a 16:9 frame). Landmarks are stored normalized and converted via `LandmarkSeries.pixelSpace(width:height:)` before angle/distance computation.
+
 ### 5.4 Stroke segmentation (no crank sensor needed)
 
 - The ankle landmark's Y position is periodic with the pedal stroke.
@@ -242,8 +244,8 @@ Torso and pelvis-line angles are computed against the true horizontal (valid bec
 ### 5.6 Pixel-to-mm scaling
 
 - User enters **crank length** (e.g., 172.5mm) in the bike profile.
-- The ankle landmark traces a circle of diameter = 2 × crank length; fit a circle to the ankle path (side view) → px/mm scale factor.
-- Front/rear views: derive scale from a side-session scale + distance ratio, or from entered saddle height / hip width as the reference dimension for that view.
+- The ankle landmark traces a circle of diameter = 2 × crank length; fit a circle to the ankle path (side view) → px/mm scale factor. Implemented as a Kåsa least-squares fit on the **raw** (unsmoothed) ankle points — smoothing attenuates the circle radius, while the fit averages jitter out. The fit is rejected (session falls back to px units) when the RMS residual exceeds 15% of the radius.
+- Front/rear views: implemented via an optional **rider hip width** field on the bike profile as the reference dimension (median hip-to-hip pixel distance ÷ entered width). Without it, front/rear distance metrics are reported in px and mm-based target judgments are suppressed.
 - Enables: hip rocking in mm, knee deviation in mm, saddle adjustments in mm.
 
 ### 5.7 Discomfort tagging
@@ -324,16 +326,18 @@ Notes:
 
 ## 7. Implementation Plan
 
+> **Status (2026-07-08):** all six phases are code-complete — the checkboxes below track code existing, not exit criteria. Every exit criterion that needs a physical iPhone (live pose on the Kickr, rear-view confidence evaluation, real BLE sensors, before/after validation) is still unverified: Vision pose is not meaningful in the simulator. The analysis core is verified by unit tests against synthetic kinematic fixtures instead (`Bike Fit FriendTests`). The §5.1 rear-view risk (and the potential `VNDetectHumanBodyPose3DRequest` fallback) remains open until tested on-device.
+
 ### Phase 1 — Pose proof of concept (~1 weekend)
 
 **Goal: de-risk the core technology.**
 
-- [ ] SwiftUI app skeleton, camera permission handling
-- [ ] `CaptureService`: AVCaptureSession at 60fps landscape, frame delivery
-- [ ] `PoseEstimator`: `VNDetectHumanBodyPoseRequest` on background queue
-- [ ] Live skeleton overlay (Canvas): joints + bones drawn over camera preview
-- [ ] `AngleEngine` with one metric: live knee angle readout
-- [ ] One Euro smoothing on landmarks
+- [x] SwiftUI app skeleton, camera permission handling
+- [x] `CaptureService`: AVCaptureSession at 60fps landscape, frame delivery
+- [x] `PoseEstimator`: `VNDetectHumanBodyPoseRequest` on background queue
+- [x] Live skeleton overlay (Canvas): joints + bones drawn over camera preview
+- [x] `AngleEngine` with one metric: live knee angle readout
+- [x] One Euro smoothing on landmarks
 
 **Exit criteria:** stable, smooth live knee-angle readout while pedaling on the Kickr. Verify rear-view pose confidence here too (main model risk — see §5.1).
 
@@ -341,54 +345,54 @@ Notes:
 
 **Goal: the saddle-height workflow, end to end.**
 
-- [ ] Record mode: video capture + synchronized landmark series persistence (binary sidecar)
-- [ ] `StrokeAnalyzer`: ankle-Y peak detection, BDC/TDC/3-o'clock frames, cadence
-- [ ] Full offline analysis: all side-view metrics, per-stroke extrema, aggregation
-- [ ] Results screen v1: metrics vs. targets
-- [ ] Frame scrubber with per-frame skeleton + angle overlay
-- [ ] SwiftData `SessionStore`: sessions, bike profiles
-- [ ] Pixel-to-mm scaling from crank length (ankle-circle fit)
-- [ ] Guided recording flow: countdown, pedaling auto-detect, auto-stop after N strokes
+- [x] Record mode: video capture + synchronized landmark series persistence (binary sidecar)
+- [x] `StrokeAnalyzer`: ankle-Y peak detection, BDC/TDC/3-o'clock frames, cadence
+- [x] Full offline analysis: all side-view metrics, per-stroke extrema, aggregation
+- [x] Results screen v1: metrics vs. targets
+- [x] Frame scrubber with per-frame skeleton + angle overlay
+- [x] SwiftData `SessionStore`: sessions, bike profiles
+- [x] Pixel-to-mm scaling from crank length (ankle-circle fit)
+- [x] Guided recording flow: countdown, pedaling auto-detect, auto-stop after N strokes
 
 **Exit criteria:** record a side session, get knee extension mean over ≥10 strokes, scrub to the BDC frame and visually confirm the number.
 
 ### Phase 3 — Setup assistant & recommendations
 
-- [ ] CoreMotion bubble level (roll + pitch), snap-to-green + haptics
-- [ ] Yaw axle-alignment guide overlays (per view mode) + setup checklists
-- [ ] `RecommendationEngine`: side-view rules (saddle height, setback, reach) with mm estimates
-- [ ] Discomfort tagging (pre-session checklist, stored per session)
-- [ ] Adjustment notes on sessions
+- [x] CoreMotion bubble level (roll + pitch), snap-to-green + haptics
+- [x] Yaw axle-alignment guide overlays (per view mode) + setup checklists
+- [x] `RecommendationEngine`: side-view rules (saddle height, setback, reach) with mm estimates
+- [x] Discomfort tagging (pre-session checklist, stored per session)
+- [x] Adjustment notes on sessions
 
 **Exit criteria:** app recommends a saddle change in mm; you make the change; re-record shows the predicted direction of angle change.
 
 ### Phase 4 — Front & rear views
 
-- [ ] View mode selector; setup guidance, metric set, and results screen switch per mode (strategy pattern over the shared pipeline)
-- [ ] Front: knee path envelope computation + L/R plot, lateral deviation + asymmetry metrics
-- [ ] Rear: hip rocking amplitude, pelvis tilt oscillation, shoulder stability (with confidence-filtered fallback strategy from §5.1)
-- [ ] Scale factor derivation for front/rear views
-- [ ] Rear-view quality evaluation: if 2D landmarks are too noisy, trial `VNDetectHumanBodyPose3DRequest`
+- [x] View mode selector; setup guidance, metric set, and results screen switch per mode (strategy pattern over the shared pipeline)
+- [x] Front: knee path envelope computation + L/R plot, lateral deviation + asymmetry metrics
+- [x] Rear: hip rocking amplitude, pelvis tilt oscillation, shoulder stability (with confidence-filtered fallback strategy from §5.1)
+- [x] Scale factor derivation for front/rear views
+- [x] Rear-view quality evaluation: if 2D landmarks are too noisy, trial `VNDetectHumanBodyPose3DRequest`
 
 **Exit criteria:** all three views produce their metric sets on real recordings.
 
 ### Phase 5 — Longitudinal tracking & polish
 
-- [ ] Before/after comparison: side-by-side + ghost overlay, stroke-aligned; delta table
-- [ ] History/fit-log view: metric trends with adjustment + discomfort annotations (Swift Charts)
-- [ ] Full fit session wizard (side → front → rear → combined report)
-- [ ] Export: annotated video (including telemetry data strip), one-page PDF summary
-- [ ] Cadence display + "hold ~90rpm" session standardization prompt
+- [x] Before/after comparison: side-by-side + ghost overlay, stroke-aligned; delta table
+- [x] History/fit-log view: metric trends with adjustment + discomfort annotations (Swift Charts)
+- [x] Full fit session wizard (side → front → rear → combined report)
+- [x] Export: annotated video (including telemetry data strip), one-page PDF summary
+- [x] Cadence display + "hold ~90rpm" session standardization prompt
 
 ### Phase 6 — Bluetooth sensor sync
 
-- [ ] `SensorService`: CoreBluetooth central, scan/pair for Cycling Power (0x1818) and Heart Rate (0x180D) services, persisted pairings per bike profile, auto-reconnect
-- [ ] GATT decoding: instantaneous power, crank-revolution cadence, HR
-- [ ] Timestamp alignment of telemetry samples with video frame timestamps
-- [ ] Live overlay data strip (power / cadence / HR) + connection state chips in recording UI
-- [ ] Telemetry persistence (sidecar), session avg/max summaries
-- [ ] Scrubber + playback telemetry display; comparison-view effort mismatch warning
-- [ ] Cross-validate vision cadence against sensor cadence
+- [x] `SensorService`: CoreBluetooth central, scan/pair for Cycling Power (0x1818) and Heart Rate (0x180D) services, persisted pairings per bike profile, auto-reconnect
+- [x] GATT decoding: instantaneous power, crank-revolution cadence, HR
+- [x] Timestamp alignment of telemetry samples with video frame timestamps
+- [x] Live overlay data strip (power / cadence / HR) + connection state chips in recording UI
+- [x] Telemetry persistence (sidecar), session avg/max summaries
+- [x] Scrubber + playback telemetry display; comparison-view effort mismatch warning
+- [x] Cross-validate vision cadence against sensor cadence
 
 **Exit criteria:** record a session with Kickr or Assioma power + HR strap connected; scrub playback and see correct power/cadence/HR at each frame; export burns in the data strip.
 
